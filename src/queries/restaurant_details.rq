@@ -1,0 +1,20 @@
+PREFIX schema: <https://schema.org/>
+PREFIX moto: <https://motores.ai/ontology/>
+
+# initBindings: ?id (required)
+SELECT DISTINCT ?id ?name ?address ?phone ?website ?email ?cuisine ?day ?interval WHERE {
+  ?id a schema:FoodEstablishment .
+
+  OPTIONAL { ?id schema:name ?name . }
+  OPTIONAL { ?id moto:addressText ?address . }
+  OPTIONAL { ?id schema:telephone ?phone . }
+  OPTIONAL { ?id schema:URL ?website . }
+  OPTIONAL { ?id schema:email ?email . }
+  OPTIONAL { ?id moto:canonicalCuisine ?cuisine . }
+  OPTIONAL {
+    ?id schema:openingHoursSpecification ?spec .
+    ?spec schema:dayOfWeek ?dayUri ;
+          moto:normalizedInterval ?interval .
+    BIND(REPLACE(STR(?dayUri), "^.*/", "") AS ?day)
+  }
+}

@@ -1,12 +1,23 @@
-"""Public interface to the Niedersachsen restaurant knowledge graph.
+"""Public interface to the Niedersachsen (MoToRes) restaurant knowledge graph.
 
-STATUS: STUB (Task 1). The records below are invented examples so the
-application can be built against the documented interface before the real
-SPARQL queries replace this module in Task 4.
+Implementation of the contract in docs/interface.md.
+Data is read from the cleaned graph built by scripts/clean_data.py from the
+untouched original `data/kg.ttl`; the graph is cached in memory and on disk
+under `data/processed/` (ignored by git).
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
+
+from rdflib import Literal, URIRef
+
+from scripts.clean_data import load_clean_graph
+from scripts.cuisine_map import canonical_cuisine
+
+QUERIES_DIR = Path(__file__).resolve().parent / "queries"
 WEEKDAYS = (
     "Monday",
     "Tuesday",
@@ -17,67 +28,38 @@ WEEKDAYS = (
     "Sunday",
 )
 
-# Invented placeholder data — do not use for any report or answer about the KG.
-_STUB_RESTAURANTS: list[dict] = [
-    {
-        "id": "https://example.org/restaurant/1",
-        "_city": "Hannover",
-        "name": "Example Vegetarian Restaurant",
-        "address": "Beispielstraße 1, 30159 Hannover",
-        "phone": "+49 511 123456",
-        "website": "https://example.org/vegetarian",
-        "email": "info@example.org",
-        "cuisines": ["Vegetarian", "German"],
-        "opening_hours": {
-            "Monday": [{"opens": "11:00", "closes": "22:00"}],
-            "Tuesday": [{"opens": "11:00", "closes": "22:00"}],
-            "Saturday": [{"opens": "12:00", "closes": "02:00"}],
-        },
-    },
-    {
-        "id": "https://example.org/restaurant/2",
-        "_city": "Braunschweig",
-        "name": "Example Pizzeria",
-        "address": "Musterweg 2, 38100 Braunschweig",
-        "phone": None,
-        "website": None,
-        "email": None,
-        "cuisines": ["Italian"],
-        "opening_hours": {
-            "Wednesday": [{"opens": "17:00", "closes": "23:00"}],
-        },
-    },
-    {
-        "id": "https://example.org/restaurant/3",
-        "_city": None,
-        "name": None,
-        "address": None,
-        "phone": None,
-        "website": None,
-        "email": None,
-        "cuisines": [],
-        "opening_hours": {},
-    },
-]
-_STUB_CITIES = ["Hannover", "Braunschweig"]
+
+@lru_cache(maxsize=1)
+def _graph():
+    """Load the cleaned graph once per process (disk cache in data/processed/)."""
+    return load_clean_graph()
 
 
-def _city_of(record: dict) -> str | None:
-    return record["_city"]
+def _query(name: str) -> str:
+    return (QUERIES_DIR / f"{name}.rq").read_text(encoding="utf-8")
 
 
-def _resolve_city(city: str, cities: list[str]) -> str:
-    matches = [c for c in cities if c.casefold() == city.casefold()]
+def _run(name: str, **bindings):
+    return _graph().query(_query(name), initBindings=bindings)
+
+
+def _resolve_city(city: str) -> str:
+    matches = [c for c in list_cities() if c.casefold() == city.casefold()]
     if not matches:
         raise ValueError(f"Unknown city: {city!r}")
     return matches[0]
 
 
-def _resolve_cuisine(cuisine: str, cuisines: list[str]) -> str:
-    matches = [c for c in cuisines if c.casefold() == cuisine.casefold()]
-    if not matches:
-        raise ValueError(f"Unknown cuisine: {cuisine!r}")
-    return matches[0]
+def _resolve_cuisine(cuisine: str) -> str:
+    known = list_cuisines()
+    matches = [c for c in known if c.casefold() == cuisine.casefold()]
+    if matches:
+        return matches[0]
+    # German source labels are accepted as input, mapped to the English label.
+    canonical = canonical_cuisine(cuisine)
+    if canonical in known:
+        return canonical
+    raise ValueError(f"Unknown cuisine: {cuisine!r}")
 
 
 def _resolve_day(day: str) -> str:
@@ -87,59 +69,115 @@ def _resolve_day(day: str) -> str:
     return matches[0]
 
 
-def _public_record(record: dict, details: bool = False) -> dict:
-    result = {
-        "id": record["id"],
-        "name": record["name"],
-        "address": record["address"],
-        "cuisines": sorted(record["cuisines"], key=str.casefold),
-        "opening_hours": {
-            day: list(intervals) for day, intervals in record["opening_hours"].items()
-        },
-    }
-    if details:
-        result.update(
-            phone=record["phone"],
-            website=record["website"],
-            email=record["email"],
+def _aggregate(rows, details: bool = False) -> dict[str, dict]:
+    """Turn SPARQL rows (one per cuisine x opening interval) into interface dicts."""
+    records: dict[str, dict] = {}
+    for row in rows:
+        rid = str(row.id)
+        rec = records.setdefault(
+            rid,
+            {
+                "id": rid,
+                "name": None,
+                "address": None,
+                "cuisines": set(),
+                "opening_hours": defaultdict(list),
+                "phone": None,
+                "website": None,
+                "email": None,
+            },
         )
+        if rec["name"] is None and row.name is not None:
+            rec["name"] = str(row.name)
+        if rec["address"] is None and row.address is not None:
+            rec["address"] = str(row.address)
+        if details:
+            for key in ("phone", "website", "email"):
+                if rec[key] is None and getattr(row, key) is not None:
+                    rec[key] = str(getattr(row, key))
+        if row.cuisine is not None:
+            rec["cuisines"].add(str(row.cuisine))
+        if row.interval is not None and row.day is not None:
+            opens, closes = str(row.interval).split("-", 1)
+            interval = {"opens": opens, "closes": closes}
+            day_hours = rec["opening_hours"][str(row.day)]
+            if interval not in day_hours:
+                day_hours.append(interval)
+
+    result: dict[str, dict] = {}
+    for rid, rec in records.items():
+        public: dict = {
+            "id": rid,
+            "name": rec["name"],
+            "address": rec["address"],
+            "cuisines": sorted(rec["cuisines"], key=str.casefold),
+            "opening_hours": {
+                day: sorted(
+                    rec["opening_hours"][day], key=lambda i: (i["opens"], i["closes"])
+                )
+                for day in WEEKDAYS
+                if day in rec["opening_hours"]
+            },
+        }
+        if details:
+            public.update(phone=rec["phone"], website=rec["website"], email=rec["email"])
+        result[rid] = public
     return result
 
 
 def list_cities() -> list[str]:
-    """Return sorted distinct city names in the graph."""
-    return sorted(set(_STUB_CITIES), key=str.casefold)
+    """Return sorted distinct city names (schema:addressLocality)."""
+    return sorted(
+        {str(row.city) for row in _run("cities")},
+        key=str.casefold,
+    )
 
 
 def list_cuisines() -> list[str]:
-    """Return sorted distinct English cuisine labels (one per cuisine)."""
-    all_cuisines = {c for r in _STUB_RESTAURANTS for c in r["cuisines"]}
-    return sorted(all_cuisines, key=str.casefold)
+    """Return sorted distinct canonical English cuisine labels."""
+    return sorted(
+        {str(row.cuisine) for row in _run("cuisines")},
+        key=str.casefold,
+    )
 
 
 def find_restaurants(
     city: str, cuisine: str | None = None, day: str | None = None
 ) -> list[dict]:
     """Find restaurants in `city`, optionally filtered by `cuisine` and `day`."""
-    target_city = _resolve_city(city, list_cities())
-    target_cuisine = _resolve_cuisine(cuisine, list_cuisines()) if cuisine else None
-    target_day = _resolve_day(day) if day else None
+    target_city = _resolve_city(city)
+    query = _query("find_restaurants")
+    query = query.replace("{{CITY}}", Literal(target_city, lang="de").n3())
+    if cuisine is not None:
+        target_cuisine = _resolve_cuisine(cuisine)
+        query = query.replace(
+            "{{CUISINE_FILTER}}",
+            f"?id moto:canonicalCuisine {Literal(target_cuisine, lang='en').n3()} .",
+        )
+    else:
+        query = query.replace("{{CUISINE_FILTER}}", "")
+    if day is not None:
+        target_day = _resolve_day(day)
+        query = query.replace(
+            "{{DAY_FILTER}}",
+            f"?id schema:openingHoursSpecification ?daySpec .\n"
+            f"  ?daySpec schema:dayOfWeek <https://schema.org/{target_day}> .",
+        )
+    else:
+        query = query.replace("{{DAY_FILTER}}", "")
 
-    results = []
-    for record in _STUB_RESTAURANTS:
-        if _city_of(record) != target_city:
-            continue
-        if target_cuisine and target_cuisine not in record["cuisines"]:
-            continue
-        if target_day and target_day not in record["opening_hours"]:
-            continue
-        results.append(_public_record(record))
-    return results
+    records = _aggregate(_graph().query(query))
+    return sorted(
+        records.values(),
+        key=lambda r: ((r["name"] or "").casefold(), r["id"]),
+    )
 
 
 def get_restaurant_details(id: str) -> dict | None:
     """Return all documented fields for one restaurant id, or None."""
-    for record in _STUB_RESTAURANTS:
-        if record["id"] == id:
-            return _public_record(record, details=True)
-    return None
+    try:
+        subject = URIRef(id)
+    except (TypeError, ValueError):
+        return None
+    records = _aggregate(_run("restaurant_details", id=subject), details=True)
+    return records.get(str(subject))

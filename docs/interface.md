@@ -1,8 +1,9 @@
 # Data interface (`src/kg.py`)
 
 This module is the boundary between the knowledge graph and the application.
-Person 2 can develop against it immediately: until Task 4 is finished, `src/kg.py`
-is a **stub that returns invented example data** in exactly the documented shapes.
+It runs SPARQL queries over the cleaned graph built from `data/kg.ttl` (see
+`scripts/clean_data.py`); the graph is cached in memory and in
+`data/processed/` (ignored by git). `docs/data_setup.md` explains the setup.
 
 All functions are synchronous and take plain Python strings. Paths are resolved
 relative to the repository root, so the functions work from any working directory
@@ -14,11 +15,14 @@ as long as the repository layout is intact.
 
 Return restaurants in `city`, optionally filtered by `cuisine` and/or `day`.
 
-- `city`: required. Matched case-insensitively against the known city names.
+- `city`: required. Matched case-insensitively against `list_cities()`. These are
+  the German locality names from `schema:addressLocality` (e.g. `"Rinteln"`,
+  `"Emsbüren"`, `"Bremerhaven"`), because `schema:containedInPlace` points to
+  City URIs that carry no name in the source file.
 - `cuisine`: optional English cuisine label (see `list_cuisines()`). Matched
-  case-insensitively. German labels are also accepted when the graph provides
-  them, but `list_cuisines()` always returns one canonical English label per
-  cuisine.
+  case-insensitively. German source labels (e.g. `"vegetarisch"`) are also
+  accepted and mapped to their English label; `list_cuisines()` always returns
+  one canonical English label per cuisine.
 - `day`: optional English weekday name (`"Monday"`, `"Tuesday"`, `"Wednesday"`,
   `"Thursday"`, `"Friday"`, `"Saturday"`, `"Sunday"`), matched
   case-insensitively. A restaurant matches if it has at least one opening
@@ -55,37 +59,40 @@ nothing is guessed or filled in.
 
 ### `list_cities() -> list[str]`
 
-Sorted list of distinct city names present in the graph (including cities of
-restaurants whose other data is incomplete). Case-insensitive sorting.
+Sorted list of distinct city/locality names present in the graph (389 values,
+from `schema:addressLocality`). Case-insensitive sorting.
 
 ### `list_cuisines() -> list[str]`
 
-Sorted list of distinct **English** cuisine labels, one label per cuisine
-(German/English variants are merged; see `docs/decisions.md`).
+Sorted list of distinct **English** cuisine labels (29 values), one label per
+cuisine (German/English variants are merged; see `docs/decisions.md`).
 
 ## Examples
 
 ```python
 from src.kg import find_restaurants, get_restaurant_details, list_cities, list_cuisines
 
-list_cities()
-# ['Hannover', 'Braunschweig']
+list_cities()[:3]
+# ['Achim', 'Aerzen', 'Alfeld (Leine)']
 
-list_cuisines()
-# ['German', 'Italian', 'Vegetarian']
+list_cuisines()[:4]
+# ['American', 'Asian', 'Bistro', 'Bohemian']
 
-find_restaurants("hannover", cuisine="vegetarian", day="monday")
+find_restaurants("rinteln", day="monday")
 # [{
-#   'id': 'https://example.org/restaurant/1',
-#   'name': 'Example Vegetarian Restaurant',
-#   'address': 'Beispielstraße 1, 30159 Hannover',
-#   'cuisines': ['Vegetarian'],
-#   'opening_hours': {'Monday': [{'opens': '11:00', 'closes': '22:00'}]},
+#   'id': 'https://motores.ai/resource/Gastro_g_100046860',
+#   'name': 'Bistro GreenBee',
+#   'address': 'Klosterstraße 44, 31737, Rinteln',
+#   'cuisines': ['Other'],
+#   'opening_hours': {'Monday': [{'opens': '16:00', 'closes': '20:00'}], ...},
 # }]
 
-get_restaurant_details("https://example.org/restaurant/1")
-# {..., 'phone': '+49 511 123456', 'website': 'https://example.org', 'email': 'info@example.org'}
+get_restaurant_details("https://motores.ai/resource/Gastro_g_100046860")
+# {..., 'phone': '+49 5751 9215995', 'email': 'info@bistro-greenbee.de'}
 ```
+
+The numbers above come from `scripts/explore_data.py` and `scripts/check_quality.py`;
+current data figures are always in `docs/data_overview.md` and `docs/data_quality.md`.
 
 ## Notes for the application
 
@@ -97,5 +104,9 @@ get_restaurant_details("https://example.org/restaurant/1")
   data uses German abbreviations. Intervals that cross midnight keep their
   literal `opens` and `closes` times (e.g. `{"opens": "18:00", "closes": "02:00"}`)
   rather than being split into two entries.
-- If the real data forces any change to this contract, it will be documented
-  here and called out in the final summary.
+- The function signatures, return shapes and error behaviour have **not**
+  changed since Task 1. The only data-specific details Person 2 should know:
+  city strings are German `addressLocality` values (not City URIs),
+  `list_cuisines()` returns 29 English labels (German input is also accepted),
+  and `opening_hours` can be `{}` for 548 restaurants with no hours in the
+  source.
