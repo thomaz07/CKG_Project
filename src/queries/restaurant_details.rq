@@ -15,6 +15,6 @@ SELECT DISTINCT ?id ?name ?address ?phone ?website ?email ?cuisine ?day ?interva
     ?id schema:openingHoursSpecification ?spec .
     ?spec schema:dayOfWeek ?dayUri ;
           moto:normalizedInterval ?interval .
-    BIND(REPLACE(STR(?dayUri), "^.*/", "") AS ?day)
+    BIND(SUBSTR(STR(?dayUri), 20) AS ?day)
   }
 }
