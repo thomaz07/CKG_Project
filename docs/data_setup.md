@@ -39,18 +39,23 @@ pip install -r requirements.txt
 Task 2 (exploration):
 
 ```bash
-python scripts/explore_data.py
+python -m scripts.explore_data
 ```
 
 Task 3 (quality check and reproducible cleaning):
 
 ```bash
-python scripts/check_quality.py
-python scripts/clean_data.py
+python -m scripts.check_quality
+python -m scripts.clean_data
 ```
 
 Task 4 builds/uses the cache under `data/processed/` automatically when
-`src/kg.py` is imported.
+`src/kg.py` is imported; if `data/processed/kg_clean.pkl` is missing or stale,
+`scripts/clean_data.load_clean_graph()` rebuilds it from the original file.
+
+Generated (never committed) files under `data/processed/`:
+`graph.pkl` (cached original), `kg_clean.ttl` / `kg_clean.pkl` (enriched graph),
+`quality_flags.json` (flagged resource IDs).
 
 ## Tests (Task 5)
 
