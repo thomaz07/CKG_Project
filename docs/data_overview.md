@@ -15,6 +15,7 @@ Numbers below are measured directly from the RDF graph.
 | Distinct `schema:addressLocality` strings | 389 |
 | Distinct `schema:containedInPlace` city URIs | 370 |
 | Distinct `moto:Street` names | 1613 |
+| Cold rdflib Turtle parse time | 11.5 s |
 
 ## Classes (`rdf:type` counts)
 
@@ -43,22 +44,22 @@ Types overlap: one establishment can be typed as `schema:Restaurant`, `schema:Ba
 | --- | ---: |
 | `rdf:type` | 28070 |
 | `schema:closes` | 11932 |
-| `schema:validFrom` | 11931 |
-| `schema:openingHoursSpecification` | 11931 |
 | `schema:opens` | 11931 |
 | `schema:dayOfWeek` | 11931 |
+| `schema:validFrom` | 11931 |
+| `schema:openingHoursSpecification` | 11931 |
 | `schema:servesCuisine` | 6678 |
 | `schema:streetAddress` | 5181 |
 | `schema:name` | 4951 |
 | `schema:containedInPlace` | 4865 |
 | `schema:description` | 3814 |
-| `geo:hasGeometry` | 2604 |
 | `schema:addressRegion` | 2604 |
 | `schema:postalCode` | 2604 |
+| `schema:addressLocality` | 2604 |
+| `geo:hasGeometry` | 2604 |
+| `schema:addressCountry` | 2604 |
 | `geo:asWKT` | 2604 |
 | `schema:address` | 2604 |
-| `schema:addressCountry` | 2604 |
-| `schema:addressLocality` | 2604 |
 | `schema:telephone` | 2473 |
 | `schema:URL` | 2273 |
 | `schema:email` | 2029 |

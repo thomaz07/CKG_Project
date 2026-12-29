@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+import time
 from pathlib import Path
 
 from rdflib import Graph
@@ -17,6 +18,9 @@ SOURCE_FILES = (
     DATA_DIR / "kg.ttl",
     DATA_DIR / "Motores_niedersachsen_gastro.ttl",
 )
+
+# Set to the elapsed seconds of the last cold Turtle parse (None on cache hit).
+LAST_PARSE_SECONDS: float | None = None
 
 
 def source_file() -> Path:
@@ -42,8 +46,11 @@ def load_graph(cache: bool = True) -> Graph:
         with cache_path.open("rb") as handle:
             return pickle.load(handle)
 
+    global LAST_PARSE_SECONDS
     graph = Graph()
+    started = time.perf_counter()
     graph.parse(src, format="turtle")
+    LAST_PARSE_SECONDS = time.perf_counter() - started
     if cache:
         PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
         with cache_path.open("wb") as handle:

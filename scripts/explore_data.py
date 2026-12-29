@@ -11,7 +11,8 @@ from pathlib import Path
 
 from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
 
-from common import ROOT, load_graph, source_file
+from scripts import common
+from scripts.common import ROOT, source_file
 
 SCHEMA = Namespace("https://schema.org/")
 MOTO = Namespace("https://motores.ai/ontology/")
@@ -65,7 +66,7 @@ def sample_record_lines(graph: Graph, establishment: URIRef) -> list[str]:
 
 
 def main() -> None:
-    graph = load_graph(cache=True)
+    graph = common.load_graph(cache=True)
     src = source_file()
 
     triples = len(graph)
@@ -121,6 +122,10 @@ def main() -> None:
         f"| Distinct `schema:addressLocality` strings | {len(localities)} |",
         f"| Distinct `schema:containedInPlace` city URIs | {len(city_uris)} |",
         f"| Distinct `moto:Street` names | {len(street_names)} |",
+    ]
+    if common.LAST_PARSE_SECONDS is not None:
+        lines.append(f"| Cold rdflib Turtle parse time | {common.LAST_PARSE_SECONDS:.1f} s |")
+    lines += [
         "",
         "## Classes (`rdf:type` counts)",
         "",
