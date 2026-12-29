@@ -12,12 +12,15 @@ git checkout data      # create with: git checkout -b data
 
 ## Data file (not in the repository)
 
-`data/` is in `.gitignore` because the GitHub repository is public. Place the
-original file locally at:
+`data/` is in `.gitignore` because the GitHub repository is public. The
+original file provided for the course is placed locally at:
 
 ```
-data/Motores_niedersachsen_gastro.ttl
+data/kg.ttl
 ```
+
+(`scripts/common.py` also accepts `data/Motores_niedersachsen_gastro.ttl` if
+the file is renamed.)
 
 It is never modified, overwritten or committed. Generated outputs go into
 `data/processed/` (also ignored).
